@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Symbiotic Flow: The Flow</title>
+    <meta name="description" content="Guide glowing particles through shifting pathways - move barriers to keep energy flowing">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000000;
+            font-family: 'Courier New', monospace;
+            color: #CDFF00;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px 40px;
+            background: rgba(0, 0, 0, 0.8);
+            border-bottom: 2px solid #CDFF00;
+            box-shadow: 0 0 20px rgba(205, 255, 0, 0.3);
+        }
+
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .logo {
+            width: 60px;
+            height: 60px;
+            filter: drop-shadow(0 0 10px rgba(205, 255, 0, 0.6));
+        }
+
+        h1 {
+            font-size: 2rem;
+            text-shadow: 0 0 10px rgba(205, 255, 0, 0.8);
+            letter-spacing: 2px;
+        }
+
+        .stats {
+            display: flex;
+            gap: 30px;
+            font-size: 1.2rem;
+        }
+
+        .stat {
+            text-shadow: 0 0 5px rgba(205, 255, 0, 0.6);
+        }
+
+        .stat span {
+            font-weight: bold;
+            color: #fff;
+        }
+
+        main {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #gameCanvas {
+            display: block;
+            cursor: grab;
+            border: 2px solid #CDFF00;
+            box-shadow: 0 0 30px rgba(205, 255, 0, 0.4);
+        }
+
+        #gameCanvas:active {
+            cursor: grabbing;
+        }
+
+        .instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 15px 30px;
+            border: 1px solid #CDFF00;
+            border-radius: 5px;
+            text-align: center;
+            box-shadow: 0 0 15px rgba(205, 255, 0, 0.3);
+        }
+
+        .instructions p {
+            margin: 5px 0;
+            font-size: 0.9rem;
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.95);
+            padding: 40px 60px;
+            border: 3px solid #CDFF00;
+            border-radius: 10px;
+            text-align: center;
+            display: none;
+            box-shadow: 0 0 40px rgba(205, 255, 0, 0.6);
+        }
+
+        .game-over h2 {
+            font-size: 2.5rem;
+            margin-bottom: 20px;
+            text-shadow: 0 0 15px rgba(205, 255, 0, 0.8);
+        }
+
+        .game-over button {
+            background: #CDFF00;
+            color: #000;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            border-radius: 5px;
+            margin-top: 20px;
+            transition: all 0.3s;
+            font-weight: bold;
+        }
+
+        .game-over button:hover {
+            background: #fff;
+            box-shadow: 0 0 20px rgba(205, 255, 0, 0.8);
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo-section">
+            <img src="logo.png" alt="Symbiotic Flow Logo" class="logo">
+            <h1>SYMBIOTIC FLOW</h1>
+        </div>
+        <div class="stats">
+            <div class="stat">SCORE: <span id="score">0</span></div>
+            <div class="stat">LEAKED: <span id="leaked">0</span></div>
+            <div class="stat">FLOW: <span id="flow">100%</span></div>
+        </div>
+    </header>
+
+    <main>
+        <canvas id="gameCanvas"></canvas>
+        
+        <div class="instructions">
+            <p><strong>DRAG BARRIERS</strong> to guide the energy particles</p>
+            <p>Keep particles flowing to the exit • Don't let them leak out!</p>
+        </div>
+
+        <div class="game-over" id="gameOver">
+            <h2>FLOW DISRUPTED</h2>
+            <p style="font-size: 1.2rem; margin: 10px 0;">Final Score: <span id="finalScore">0</span></p>
+            <button onclick="restartGame()">RESTART FLOW</button>
+        </div>
+    </main>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Set canvas size
+        function resizeCanvas() {
+            const size = Math.min(window.innerWidth - 100, window.innerHeight - 200);
+            canvas.width = size;
+            canvas.height = size;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Game state
+        let score = 0;
+        let leaked = 0;
+        let particles = [];
+        let barriers = [];
+        let draggedBarrier = null;
+        let dragOffset = { x: 0, y: 0 };
+
+        // Particle class
+        class Particle {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = 2 + Math.random() * 2;
+                this.vy = (Math.random() - 0.5) * 2;
+                this.size = 3 + Math.random() * 2;
+                this.life = 1;
+                this.trail = [];
+                this.maxTrailLength = 15;
+            }
+
+            update() {
+                // Store trail
+                this.trail.push({ x: this.x, y: this.y, life: this.life });
+                if (this.trail.length > this.maxTrailLength) {
+                    this.trail.shift();
+                }
+
+                // Update position
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // Gravity effect
+                this.vy += 0.05;
+
+                // Check barrier collisions
+                barriers.forEach(barrier => {
+                    if (this.checkBarrierCollision(barrier)) {
+                        this.bounceOffBarrier(barrier);
+                    }
+                });
+
+                // Check if reached exit (right side)
+                if (this.x > canvas.width - 50 && this.y > canvas.height / 2 - 50 && this.y < canvas.height / 2 + 50) {
+                    score++;
+                    updateStats();
+                    return false; // Remove particle
+                }
+
+                // Check if leaked out
+                if (this.x < 0 || this.x > canvas.width || this.y < 0 || this.y > canvas.height) {
+                    leaked++;
+                    updateStats();
+                    if (leaked >= 50) {
+                        gameOver();
+                    }
+                    return false; // Remove particle
+                }
+
+                this.life -= 0.005;
+                return this.life > 0;
+            }
+
+            checkBarrierCollision(barrier) {
+                const dx = this.x - Math.max(barrier.x, Math.min(this.x, barrier.x + barrier.width));
+                const dy = this.y - Math.max(barrier.y, Math.min(this.y, barrier.y + barrier.height));
+                return (dx * dx + dy * dy) < (this.size * this.size);
+            }
+
+            bounceOffBarrier(barrier) {
+                // Simple bounce - reverse direction
+                const centerX = barrier.x + barrier.width / 2;
+                const centerY = barrier.y + barrier.height / 2;
+                
+                if (Math.abs(this.x - centerX) > Math.abs(this.y - centerY)) {
+                    this.vx *= -0.8;
+                } else {
+                    this.vy *= -0.8;
+                }
+
+                // Move particle outside barrier
+                if (this.x < barrier.x) this.x = barrier.x - this.size;
+                if (this.x > barrier.x + barrier.width) this.x = barrier.x + barrier.width + this.size;
+                if (this.y < barrier.y) this.y = barrier.y - this.size;
+                if (this.y > barrier.y + barrier.height) this.y = barrier.y + barrier.height + this.size;
+            }
+
+            draw() {
+                // Draw trail
+                this.trail.forEach((point, i) => {
+                    const alpha = (i / this.trail.length) * 0.5;
+                    const size = this.size * (i / this.trail.length);
+                    ctx.beginPath();
+                    ctx.arc(point.x, point.y, size, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(205, 255, 0, ${alpha})`;
+                    ctx.fill();
+                });
+
+                // Draw particle with glow
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = '#CDFF00';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fillStyle = '#CDFF00';
+                ctx.fill();
+                
+                // Inner bright core
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size / 2, 0, Math.PI * 2);
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fill();
+                
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        // Barrier class
+        class Barrier {
+            constructor(x, y, width, height) {
+                this.x = x;
+                this.y = y;
+                this.width = width;
+                this.height = height;
+            }
+
+            draw() {
+                ctx.strokeStyle = '#CDFF00';
+                ctx.lineWidth = 3;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#CDFF00';
+                ctx.strokeRect(this.x, this.y, this.width, this.height);
+                
+                // Fill with dark transparent
+                ctx.fillStyle = 'rgba(205, 255, 0, 0.1)';
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                
+                ctx.shadowBlur = 0;
+            }
+
+            contains(x, y) {
+                return x >= this.x && x <= this.x + this.width &&
+                       y >= this.y && y <= this.y + this.height;
+            }
+        }
+
+        // Initialize barriers
+        function initBarriers() {
+            const w = canvas.width;
+            const h = canvas.height;
+            
+            barriers = [
+                new Barrier(w * 0.2, h * 0.3, w * 0.15, h * 0.02),
+                new Barrier(w * 0.4, h * 0.5, w * 0.02, h * 0.2),
+                new Barrier(w * 0.5, h * 0.2, w * 0.2, h * 0.02),
+                new Barrier(w * 0.6, h * 0.6, w * 0.15, h * 0.02),
+                new Barrier(w * 0.3, h * 0.7, w * 0.02, h * 0.15)
+            ];
+        }
+
+        // Mouse events for dragging barriers
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            for (let barrier of barriers) {
+                if (barrier.contains(x, y)) {
+                    draggedBarrier = barrier;
+                    dragOffset.x = x - barrier.x;
+                    dragOffset.y = y - barrier.y;
+                    break;
+                }
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (draggedBarrier) {
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+
+                draggedBarrier.x = x - dragOffset.x;
+                draggedBarrier.y = y - dragOffset.y;
+
+                // Keep barriers within bounds
+                draggedBarrier.x = Math.max(0, Math.min(canvas.width - draggedBarrier.width, draggedBarrier.x));
+                draggedBarrier.y = Math.max(0, Math.min(canvas.height - draggedBarrier.height, draggedBarrier.y));
+            }
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            draggedBarrier = null;
+        });
+
+        // Touch events for mobile
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const rect = canvas.getBoundingClientRect();
+            const x = touch.clientX - rect.left;
+            const y = touch.clientY - rect.top;
+
+            for (let barrier of barriers) {
+                if (barrier.contains(x, y)) {
+                    draggedBarrier = barrier;
+                    dragOffset.x = x - barrier.x;
+                    dragOffset.y = y - barrier.y;
+                    break;
+                }
+            }
+        });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (draggedBarrier) {
+                const touch = e.touches[0];
+                const rect = canvas.getBoundingClientRect();
+                const x = touch.clientX - rect.left;
+                const y = touch.clientY - rect.top;
+
+                draggedBarrier.x = x - dragOffset.x;
+                draggedBarrier.y = y - dragOffset.y;
+
+                draggedBarrier.x = Math.max(0, Math.min(canvas.width - draggedBarrier.width, draggedBarrier.x));
+                draggedBarrier.y = Math.max(0, Math.min(canvas.height - draggedBarrier.height, draggedBarrier.y));
+            }
+        });
+
+        canvas.addEventListener('touchend', () => {
+            draggedBarrier = null;
+        });
+
+        // Spawn particles
+        let spawnCounter = 0;
+        function spawnParticles() {
+            spawnCounter++;
+            if (spawnCounter % 20 === 0) {
+                particles.push(new Particle(30, canvas.height / 2 + (Math.random() - 0.5) * 40));
+            }
+        }
+
+        // Update stats
+        function updateStats() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('leaked').textContent = leaked;
+            const flowRate = Math.max(0, 100 - leaked * 2);
+            document.getElementById('flow').textContent = flowRate + '%';
+        }
+
+        // Game over
+        function gameOver() {
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOver').style.display = 'block';
+        }
+
+        // Restart game
+        function restartGame() {
+            score = 0;
+            leaked = 0;
+            particles = [];
+            initBarriers();
+            updateStats();
+            document.getElementById('gameOver').style.display = 'none';
+            animate();
+        }
+
+        // Draw source and exit zones
+        function drawZones() {
+            // Source (left)
+            ctx.fillStyle = 'rgba(205, 255, 0, 0.2)';
+            ctx.fillRect(0, canvas.height / 2 - 50, 40, 100);
+            ctx.strokeStyle = '#CDFF00';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(0, canvas.height / 2 - 50, 40, 100);
+
+            // Exit (right)
+            ctx.fillStyle = 'rgba(205, 255, 0, 0.2)';
+            ctx.fillRect(canvas.width - 40, canvas.height / 2 - 50, 40, 100);
+            ctx.strokeStyle = '#CDFF00';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(canvas.width - 40, canvas.height / 2 - 50, 40, 100);
+
+            // Labels
+            ctx.font = '12px Courier New';
+            ctx.fillStyle = '#CDFF00';
+            ctx.textAlign = 'center';
+            ctx.fillText('SOURCE', 20, canvas.height / 2 - 60);
+            ctx.fillText('EXIT', canvas.width - 20, canvas.height / 2 - 60);
+        }
+
+        // Animation loop
+        function animate() {
+            // Clear canvas with fade effect
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw zones
+            drawZones();
+
+            // Draw barriers
+            barriers.forEach(barrier => barrier.draw());
+
+            // Spawn new particles
+            spawnParticles();
+
+            // Update and draw particles
+            particles = particles.filter(particle => {
+                const alive = particle.update();
+                if (alive) particle.draw();
+                return alive;
+            });
+
+            if (leaked < 50) {
+                requestAnimationFrame(animate);
+            }
+        }
+
+        // Start game
+        initBarriers();
+        updateStats();
+        animate();
+    </script>
+</body>
+</html>
